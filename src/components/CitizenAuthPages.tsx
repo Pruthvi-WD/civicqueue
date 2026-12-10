@@ -419,6 +419,16 @@ export const CitizenAuthPages: React.FC<CitizenAuthPagesProps> = ({
               {submitting ? 'Please wait...' : t('auth.registerSubmit')}
             </button>
 
+            <div className="flex items-center gap-3 text-xs text-[#718096]">
+              <span className="h-px flex-1 bg-[#D3DFEE]" />
+              <span>{t('auth.orContinueWith')}</span>
+              <span className="h-px flex-1 bg-[#D3DFEE]" />
+            </div>
+            <p className="text-center text-xs text-[#4A5B73]">
+              {t('auth.googleExistingCitizenOnly')}
+            </p>
+            <GoogleSignInButton disabled={submitting} onClick={() => void handleGoogleLogin()} />
+
             <div className="text-center text-xs text-[#4A5B73] pt-2">
               Already verified?{' '}
               <button

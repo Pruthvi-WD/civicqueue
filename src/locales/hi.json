@@ -93,6 +93,7 @@
     "loginSubtitle": "अपने डिजिटल टोकन, लाइव कतार स्थिति, सूचना विकल्प और शिकायतें देखें।",
     "loginSubmit": "नागरिक पोर्टल में प्रवेश करें",
     "googleSignIn": "Google के साथ जारी रखें",
+    "googleExistingCitizenOnly": "Google साइन-इन केवल मौजूदा सत्यापित नागरिक खातों के लिए है। नए नागरिक पंजीकरण फ़ॉर्म पूरा करें।",
     "googleNotConfigured": "Firebase कॉन्फ़िगर होने तक Google साइन-इन उपलब्ध नहीं है।",
     "orContinueWith": "या इसके साथ जारी रखें",
     "forgotPassword": "पासवर्ड भूल गए?",

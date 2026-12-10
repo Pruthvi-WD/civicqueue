@@ -93,6 +93,7 @@
     "loginSubtitle": "Access your digital tokens, live queue position, notification preferences, and civic reports.",
     "loginSubmit": "Sign In to Citizen Portal",
     "googleSignIn": "Continue with Google",
+    "googleExistingCitizenOnly": "Google sign-in is for existing verified citizen accounts. New citizens should complete the registration form.",
     "googleNotConfigured": "Google sign-in is unavailable until Firebase is configured.",
     "orContinueWith": "or continue with",
     "forgotPassword": "Forgot Password?",
