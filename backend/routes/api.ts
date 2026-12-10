@@ -249,7 +249,7 @@ export function createApiRouter(db: DatabaseSync, io: SocketServer): express.Rou
   // ------------------------------------------------------------------
   // Citizen Authentication & OTP Verification
   // ------------------------------------------------------------------
-  router.post('/auth/register', otpRateLimiter, async (req: Request, res: Response) => {
+  router.post('/auth/register', authRateLimiter, async (req: Request, res: Response) => {
     try {
       const {
         firstName,
@@ -301,10 +301,10 @@ export function createApiRouter(db: DatabaseSync, io: SocketServer): express.Rou
 
       const normMobile = normalizeIndianMobile(rawMobile);
       const existingEmail = db
-        .prepare('SELECT id, email_verified FROM citizens WHERE email = ?')
-        .get(cleanEmail) as { id: number; email_verified: number } | undefined;
+        .prepare('SELECT id, email_verified, is_active FROM citizens WHERE email = ?')
+        .get(cleanEmail) as { id: number; email_verified: number; is_active: number } | undefined;
 
-      if (existingEmail && existingEmail.email_verified === 1) {
+      if (existingEmail && (existingEmail.email_verified === 1 || existingEmail.is_active === 1)) {
         res.status(409).json({ error: 'An account with this email already exists.' });
         return;
       }
@@ -323,7 +323,7 @@ export function createApiRouter(db: DatabaseSync, io: SocketServer): express.Rou
       if (existingEmail && existingEmail.email_verified === 0) {
         db.prepare(
           `UPDATE citizens
-           SET first_name = ?, last_name = ?, age = ?, mobile = ?, password_hash = ?, preferred_language = ?, updated_at = datetime('now')
+           SET first_name = ?, last_name = ?, age = ?, mobile = ?, password_hash = ?, preferred_language = ?, is_active = 1, updated_at = datetime('now')
            WHERE id = ?`
         ).run(fName, lName, numericAge, normMobile, passwordHash, lang, existingEmail.id);
         citizenId = existingEmail.id;
@@ -331,7 +331,7 @@ export function createApiRouter(db: DatabaseSync, io: SocketServer): express.Rou
         const result = db
           .prepare(
             `INSERT INTO citizens (first_name, last_name, age, mobile, email, password_hash, preferred_language, email_verified, mobile_verified, is_active)
-             VALUES (?, ?, ?, ?, ?, ?, ?, 0, 0, 0)`
+             VALUES (?, ?, ?, ?, ?, ?, ?, 0, 0, 1)`
           )
           .run(fName, lName, numericAge, normMobile, cleanEmail, passwordHash, lang);
         citizenId = Number(result.lastInsertRowid);
@@ -340,35 +340,21 @@ export function createApiRouter(db: DatabaseSync, io: SocketServer): express.Rou
         ).run(citizenId, 'email');
       }
 
-      const otp = generateSixDigitOtp();
-      const otpHashed = hashOtp(cleanEmail, otp);
-      const expiresAt = new Date(Date.now() + 5 * 60_000).toISOString();
-      const nowIso = new Date().toISOString();
-
-      db.prepare("UPDATE otp_verifications SET consumed = 1 WHERE email = ? AND channel = 'email'").run(
-        cleanEmail
-      );
-      db.prepare(
-        `INSERT INTO otp_verifications (email, channel, otp_hash, attempts, max_attempts, expires_at, last_sent_at, consumed)
-         VALUES (?, 'email', ?, 0, 5, ?, ?, 0)`
-      ).run(cleanEmail, otpHashed, expiresAt, nowIso);
-
-      const delivery = await dispatchNotification(db, io, {
-        citizenId,
-        toEmail: cleanEmail,
-        toMobile: normMobile,
-        preferredChannel: 'email',
-        notificationType: 'email_otp',
-        subject: 'CivicQueue Email Verification Code (Valid for 5 minutes)',
-        body: `Hello ${fName},\n\nYour CivicQueue Davangere email verification OTP is: ${otp}\n\nThis code expires in 5 minutes. Do not share this code with anyone.`,
-        devOtpCode: otp,
+      const citizen = db
+        .prepare(
+          'SELECT id, first_name, last_name, age, mobile, email, preferred_language, email_verified, reward_points FROM citizens WHERE id = ?'
+        )
+        .get(citizenId) as Record<string, unknown>;
+      const session = createSessionToken({
+        sub: Number(citizen.id),
+        actorType: 'citizen',
+        email: String(citizen.email),
       });
-
+      setSessionCookie(req, res, session);
+      logAudit(db, 'citizen', citizenId, 'citizen_registered', 'citizen', citizenId);
       res.status(201).json({
-        message: 'Registration initiated. Please verify the 6-digit OTP sent to your email.',
-        email: cleanEmail,
-        deliveryMode: delivery.deliveryMode,
-        expiresInSec: 300,
+        message: 'Registration successful.',
+        user: { ...citizen, actorType: 'citizen' },
       });
     } catch (err) {
       console.error('Register error:', err);
@@ -537,12 +523,16 @@ export function createApiRouter(db: DatabaseSync, io: SocketServer): express.Rou
       return;
     }
 
-    if (citizen.email_verified !== 1) {
+    if (citizen.is_active !== 1 && citizen.email_verified !== 1) {
       res.status(403).json({
         error: 'Please verify your email address via OTP before logging in.',
         requiresVerification: true,
         email: cleanEmail,
       });
+      return;
+    }
+    if (citizen.is_active !== 1) {
+      res.status(403).json({ error: 'This account is inactive. Contact support for assistance.' });
       return;
     }
 
@@ -623,13 +613,13 @@ export function createApiRouter(db: DatabaseSync, io: SocketServer): express.Rou
       const citizen = db
         .prepare(
           `SELECT id, first_name, last_name, age, mobile, email, preferred_language, email_verified, reward_points
-           FROM citizens WHERE LOWER(email) = ? AND email_verified = 1 AND is_active = 1`
+           FROM citizens WHERE LOWER(email) = ? AND is_active = 1`
         )
         .get(email) as Record<string, unknown> | undefined;
 
       if (!citizen) {
         res.status(403).json({
-          error: 'No verified citizen account matches this Google account. Register first, then try again.',
+          error: 'No existing citizen account matches this Google account. Register first, then try again.',
         });
         return;
       }

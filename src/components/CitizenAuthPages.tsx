@@ -90,7 +90,7 @@ export const CitizenAuthPages: React.FC<CitizenAuthPagesProps> = ({
     setError(null);
     setSubmitting(true);
     try {
-      const res = await apiFetch<{ message: string; email: string }>('/api/auth/register', {
+      const res = await apiFetch<{ user: AuthUser }>('/api/auth/register', {
         method: 'POST',
         body: JSON.stringify({
           firstName,
@@ -103,9 +103,11 @@ export const CitizenAuthPages: React.FC<CitizenAuthPagesProps> = ({
           preferredLanguage,
         }),
       });
-      onPendingEmailChange(res.email);
-      setInfo(res.message);
-      onNavigate('verify-otp');
+      setUser(res.user);
+      if (res.user?.actorType === 'citizen') {
+        setLanguage(res.user.preferred_language);
+      }
+      onNavigate('citizen-dashboard');
     } catch (err) {
       setError(err instanceof ApiError ? err.message : 'Registration failed.');
     } finally {
@@ -430,7 +432,7 @@ export const CitizenAuthPages: React.FC<CitizenAuthPagesProps> = ({
             <GoogleSignInButton disabled={submitting} onClick={() => void handleGoogleLogin()} />
 
             <div className="text-center text-xs text-[#4A5B73] pt-2">
-              Already verified?{' '}
+              {t('auth.alreadyHaveAccount')}{' '}
               <button
                 type="button"
                 onClick={() => onNavigate('login')}
